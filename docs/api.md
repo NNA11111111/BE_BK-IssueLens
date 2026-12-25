@@ -159,6 +159,8 @@ Mỗi máy gửi được tối đa 5 phiếu mới trong một giờ, phiếu t
 | `POST /admin/tickets/{mã phiếu}/close` | Kỹ thuật viên |
 | `GET /admin/rooms` | Cán bộ |
 | `PATCH /admin/rooms/{mã phòng}` | Cán bộ |
+| `GET /admin/stats?period=30d` | Cán bộ |
+| `GET /admin/export?period=30d` | Cán bộ |
 
 `GET /admin/tickets` lọc bằng `status` (lặp lại được), `team`, `priority`. Phiếu mở lại đứng đầu, rồi tới mức ưu tiên, rồi tới phiếu báo trước. Phiếu đã xong và đã bỏ chỉ có trong 30 ngày gần nhất.
 
@@ -202,6 +204,16 @@ Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`, `priorityFrom`
 | `photo` | Có | Ảnh sau khi sửa |
 | `usedParts` | Không | JSON, ví dụ `{"Bóng tuýp 1,2 m": 2}` |
 | `note` | Không | Tối đa 200 ký tự |
+
+## Thống kê và file Excel
+
+`period`: `7d`, `30d` (tính cả hôm nay, theo giờ Việt Nam) hoặc `semester` (từ 1/8 đến hết tháng 1, từ 1/2 đến hết tháng 7). Cả hai đường dẫn dùng cùng một tập phiếu: phiếu **gửi** trong khoảng đó, trừ phiếu đã bỏ. Vì vậy số trên trang tính lại được từ file.
+
+- `failures`: số phiếu theo phòng và loại thiết bị.
+- `repairTimes`: số giờ trung bình từ lúc báo đến lúc xong của từng tổ, chỉ tính phiếu đang ở trạng thái `done`.
+- `usedParts`: tổng vật tư đã thay.
+
+File Excel có sheet `PhieuThiDiem` với các cột: Mã phiếu, Phòng, Thiết bị, Ưu tiên, Giờ gửi, Giờ đóng, Vật tư, Lỗi, Tổ. `Giờ đóng` để trống khi phiếu chưa xong.
 
 ## AI đọc ảnh
 

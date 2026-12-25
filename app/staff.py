@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response
@@ -5,7 +6,7 @@ from fastapi import UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import Json
 
-from . import auth, photos, rooms, work
+from . import auth, export, photos, rooms, stats, work
 from .deps import Account, Conn, Dispatcher, Technician, Token
 from .models import (
     Accept,
@@ -23,6 +24,7 @@ from .models import (
     SignedIn,
     StaffRoom,
     StaffTicket,
+    Stats,
     Status,
     Team,
     TechnicianChange,
@@ -150,3 +152,29 @@ def change_room(code: str, body: RoomChange, conn: Conn, _: Dispatcher) -> Staff
     if row is None:
         raise HTTPException(404, "Không tìm thấy phòng này.")
     return StaffRoom(**row)
+
+
+def first_day(period: stats.Period) -> date:
+    return stats.first_day(period, datetime.now(stats.VIETNAM).date())
+
+
+@router.get("/admin/stats")
+def read_stats(conn: Conn, _: Dispatcher, period: stats.Period = "30d") -> Stats:
+    since = first_day(period)
+    return Stats(
+        since=since,
+        rooms=[room["code"] for room in rooms.listing(conn)],
+        **stats.summary(stats.tickets_since(conn, since)),
+    )
+
+
+@router.get("/admin/export")
+def export_tickets(conn: Conn, _: Dispatcher, period: stats.Period = "30d") -> Response:
+    return Response(
+        export.workbook(stats.tickets_since(conn, first_day(period))),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="phieu-{period}.xlsx"',
+            "Cache-Control": "no-store",
+        },
+    )

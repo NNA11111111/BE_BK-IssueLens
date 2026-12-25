@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -95,6 +95,27 @@ class StaffRoom(ApiModel):
 
 class RoomChange(ApiModel):
     send_photos_to_ai: bool
+
+
+class Failures(ApiModel):
+    room_code: str
+    device: str
+    count: int
+
+
+class RepairTime(ApiModel):
+    team: Team
+    ticket_count: int
+    mean_hours: float
+
+
+class Stats(ApiModel):
+    since: date
+    ticket_count: int
+    rooms: list[str]
+    failures: list[Failures]
+    repair_times: list[RepairTime]
+    used_parts: dict[str, int]
 
 
 class SentTicket(ApiModel):
