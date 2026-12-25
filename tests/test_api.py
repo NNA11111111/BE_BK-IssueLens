@@ -143,6 +143,11 @@ def test_only_the_reporter_can_open_the_photo(client):
     assert client.get(f"/tickets/{ticket['code']}/status").json()["hasPhoto"] is False
 
 
+def test_upload_without_a_length_is_refused_before_reading(client):
+    chunks = iter([b"x" * 1000])
+    assert client.post("/tickets", headers=device(), content=chunks).status_code == 411
+
+
 def test_only_small_images_are_accepted(client, db, tmp_path):
     fake = send(client, device(), photo=("a.jpg", b"<script>alert(1)</script>"))
     cut = send(client, device(), photo=("a.jpg", photo_with_gps()[:2000]))

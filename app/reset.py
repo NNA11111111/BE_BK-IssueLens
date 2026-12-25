@@ -4,6 +4,8 @@ from pathlib import Path
 
 import psycopg
 
+from .photos import PHOTO_DIR
+
 DB_DIR = Path(__file__).parent.parent / "db"
 
 
@@ -26,6 +28,11 @@ if __name__ == "__main__":
     url = os.environ["DATABASE_URL"]
     tickets = count_tickets(url)
     if tickets and "--force" not in sys.argv:
-        sys.exit(f"Đang có {tickets} phiếu. Thêm --force nếu chắc chắn muốn xóa hết.")
+        sys.exit(
+            f"Đang có {tickets} phiếu. Thêm --force nếu chắc chắn muốn xóa hết"
+            " phiếu, ảnh và tài khoản."
+        )
     reset(url)
+    for photo in PHOTO_DIR.glob("*.jpg"):
+        photo.unlink()
     print("Đã tạo lại cơ sở dữ liệu.")

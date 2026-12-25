@@ -54,13 +54,29 @@ docker compose run --rm restore 2026-12-25
 docker compose start api
 ```
 
+## Dữ liệu mẫu cho ban giám khảo
+
+```bash
+docker compose exec api python -m app.demo
+```
+
+Lệnh này thêm 32 phiếu mẫu trong 30 ngày gần nhất và 5 tài khoản: một cán bộ, bốn kỹ thuật viên. Mật khẩu được tạo ngẫu nhiên và chỉ hiện một lần, hãy gửi riêng cho ban giám khảo, không chép vào repo. Máy chủ đã có phiếu thì lệnh dừng lại, không trộn dữ liệu mẫu với dữ liệu thật.
+
 ## Xóa và tạo lại dữ liệu
 
 ```bash
 docker compose exec api python -m app.reset
 ```
 
-Lệnh này tạo lại các bảng và 6 phòng thí điểm. Mọi tài khoản cũng bị xóa. Nếu đang có phiếu, lệnh sẽ dừng; thêm `--force` để xóa hết.
+Lệnh này tạo lại các bảng và 6 phòng thí điểm. Đang có phiếu thì lệnh dừng lại; thêm `--force` để xóa hết phiếu, ảnh và tài khoản.
+
+## Kiểm tra trước khi chạy thí điểm
+
+- Đặt `DB_PASSWORD` mới trong `.env` **trước** lần chạy đầu tiên. Mật khẩu `issuelens` chỉ dùng trên máy lập trình.
+- Chỉ mở cổng 443 của máy chủ ra ngoài, có HTTPS. Cổng 8000 và 5432 không mở trực tiếp.
+- Xóa dữ liệu mẫu bằng `python -m app.reset --force`, rồi tạo tài khoản thật bằng `python -m app.accounts add`.
+- Khóa hoặc đổi mật khẩu mọi tài khoản đã đưa cho người ngoài: `python -m app.accounts lock <email>`, `python -m app.accounts password <email>`.
+- `.env` và `backups/` không nằm trong git. Bản sao lưu có ảnh và mật khẩu đã băm, chỉ người quản trị được giữ.
 
 ## Chạy test
 

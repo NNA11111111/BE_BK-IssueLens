@@ -30,6 +30,8 @@ app = FastAPI(title="BK-IssueLens API", lifespan=lifespan)
 
 @app.middleware("http")
 async def limit_request_size(request: Request, call_next):
+    if "transfer-encoding" in request.headers:
+        return JSONResponse({"detail": "Thiếu độ dài của dữ liệu gửi lên."}, 411)
     if int(request.headers.get("content-length", 0)) > MAX_REQUEST_BYTES:
         return JSONResponse({"detail": PHOTO_TOO_BIG}, 413)
     return await call_next(request)
