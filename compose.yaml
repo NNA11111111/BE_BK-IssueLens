@@ -1,6 +1,22 @@
+x-backup: &backup
+  image: postgres:17-alpine
+  environment:
+    PGHOST: db
+    PGUSER: issuelens
+    PGPASSWORD: ${DB_PASSWORD:-issuelens}
+    PGDATABASE: ${PGDATABASE:-issuelens}
+  volumes:
+    - photos:/data/photos
+    - ./backups:/backups
+    - ./scripts:/scripts:ro
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: issuelens
       POSTGRES_PASSWORD: ${DB_PASSWORD:-issuelens}
@@ -17,9 +33,9 @@ services:
       retries: 30
   api:
     build: .
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://issuelens:${DB_PASSWORD:-issuelens}@db:5432/issuelens
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       PHOTO_DIR: /data/photos
     ports:
       - "8000:8000"
@@ -28,6 +44,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  backup:
+    <<: *backup
+    restart: unless-stopped
+    init: true
+    command: ["sh", "/scripts/backup.sh"]
+  restore:
+    <<: *backup
+    profiles: ["restore"]
+    entrypoint: ["sh", "/scripts/restore.sh"]
 volumes:
   db:
   photos:
