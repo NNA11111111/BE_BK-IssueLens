@@ -157,10 +157,27 @@ Mỗi máy gửi được tối đa 5 phiếu mới trong một giờ, phiếu t
 | `GET /admin/tickets/{mã phiếu}` | Như trên |
 | `PATCH /admin/tickets/{mã phiếu}` | Tùy `action`, xem bảng dưới |
 | `POST /admin/tickets/{mã phiếu}/close` | Kỹ thuật viên |
+| `GET /admin/rooms` | Cán bộ |
+| `PATCH /admin/rooms/{mã phòng}` | Cán bộ |
 
 `GET /admin/tickets` lọc bằng `status` (lặp lại được), `team`, `priority`. Phiếu mở lại đứng đầu, rồi tới mức ưu tiên, rồi tới phiếu báo trước. Phiếu đã xong và đã bỏ chỉ có trong 30 ngày gần nhất.
 
-Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`; `hasPhoto` và `hasAfterPhoto` cho biết có ảnh hay không.
+Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`, `priorityFrom`, `ai`; `hasPhoto` và `hasAfterPhoto` cho biết có ảnh hay không.
+
+`priorityFrom` cho biết mức ưu tiên từ đâu ra: `default` (chưa ai xếp), `rule` (luật an toàn), `ai` (AI gợi ý), `staff` (cán bộ quyết định).
+
+`ai` là `null` khi chưa có gợi ý, còn lại có dạng:
+
+```json
+{
+  "summary": "Ổ cắm có vết cháy sém ở mặt nhựa.",
+  "hazard": "fire",
+  "priority": "urgent",
+  "bring": ["Ổ cắm âm tường 3 chấu", "Bút thử điện"]
+}
+```
+
+`hazard`: `none`, `fire`, `exposed_wire`, `water_near_electricity`.
 
 `PATCH /admin/tickets/E201-0147` nhận `{"action": "..."}`:
 
@@ -185,5 +202,15 @@ Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`; `hasPhoto` và
 | `photo` | Có | Ảnh sau khi sửa |
 | `usedParts` | Không | JSON, ví dụ `{"Bóng tuýp 1,2 m": 2}` |
 | `note` | Không | Tối đa 200 ký tự |
+
+## AI đọc ảnh
+
+Sau khi phiếu được lưu và trả lời cho người gửi, máy chủ gửi ảnh cùng tên lỗi tới AI ở chế độ nền. Không gửi ghi chú và thông tin người báo. AI chậm, lỗi hoặc không có khóa thì phiếu vẫn như thường, chỉ thiếu phần `ai`.
+
+Mức AI gợi ý chỉ được dùng khi chưa có luật hay cán bộ nào xếp mức. Cháy sém, hở dây điện, nước gần điện luôn là `urgent`, dù do người báo chọn hay do AI thấy trong ảnh.
+
+`PATCH /admin/rooms/E201` với `{"sendPhotosToAi": false}` tắt AI cho một phòng: ảnh của phòng đó không rời khỏi máy chủ.
+
+## Thứ tự và nhật ký
 
 Làm sai thứ tự thì nhận `409`. Mỗi thao tác được ghi vào bảng `ticket_events` kèm người làm và thời điểm.

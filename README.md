@@ -29,6 +29,12 @@ docker compose exec api python -m app.accounts add dieuphoi@truong.vn "Phòng C�
 
 Có `--team` là kỹ thuật viên của tổ đó, không có là cán bộ điều phối. Đổi mật khẩu dùng `password <email>`, khóa tài khoản dùng `lock <email>`; cả hai đều đăng xuất tài khoản đó khỏi mọi máy.
 
+## AI đọc ảnh
+
+Phần này không bắt buộc. Điền `ANTHROPIC_API_KEY` vào `.env` rồi chạy lại `docker compose up -d` để bật; để trống thì phiếu vẫn gửi và xử lý bình thường, chỉ không có gợi ý. Mô hình đang dùng ghi ở `MODEL` trong [app/ai.py](app/ai.py).
+
+Khi bật, ảnh của người báo được gửi tới Anthropic. Hãy tắt công tắc "Gửi ảnh cho AI" ở những phòng mà Nhà trường không cho phép.
+
 ## Sao lưu và khôi phục
 
 Dịch vụ `backup` tự chạy cùng `docker compose up`, mỗi ngày lưu cơ sở dữ liệu và ảnh vào `backups/<ngày>`, giữ 14 ngày gần nhất. Thư mục này nằm cùng máy, nên cần chép thêm sang nơi khác để phòng hỏng ổ đĩa. Bản sao lưu có ảnh và ghi chú của người báo, đừng gửi công khai.

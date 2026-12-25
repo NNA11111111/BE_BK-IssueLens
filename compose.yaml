@@ -37,6 +37,7 @@ services:
     environment:
       DATABASE_URL: postgresql://issuelens:${DB_PASSWORD:-issuelens}@db:5432/issuelens
       PHOTO_DIR: /data/photos
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:

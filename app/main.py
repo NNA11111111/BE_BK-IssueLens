@@ -1,13 +1,14 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request
+from fastapi import Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from psycopg import Connection
 from psycopg.errors import UniqueViolation
 
-from . import photos, staff, tickets, work
+from . import ai, photos, staff, tickets, work
 from .catalog import DEVICES
 from .db import pool
 from .deps import AnyAccount, AnyDevice, Conn, KnownDevice
@@ -106,6 +107,7 @@ def send_ticket(
     conn: Conn,
     me: KnownDevice,
     response: Response,
+    background: BackgroundTasks,
     room_code: Annotated[str, Form(alias="roomCode")],
     device: Annotated[str, Form()],
     symptom: Annotated[str, Form()],
@@ -125,7 +127,9 @@ def send_ticket(
         raise HTTPException(
             429, "Mỗi máy chỉ gửi được 5 phiếu trong một giờ. Bạn thử lại sau nhé."
         )
-    if not created:
+    if created:
+        background.add_task(ai.suggest, row["code"])
+    else:
         response.status_code = 200
     return SentTicket(duplicate=not created, ticket=Ticket.of(row))
 

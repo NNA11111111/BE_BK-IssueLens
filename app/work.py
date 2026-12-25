@@ -180,9 +180,10 @@ def assign(conn: Connection, account: dict, code: str, team: str) -> None:
 
 
 def set_priority(conn: Connection, account: dict, code: str, priority: str) -> None:
-    changes = {"priority": priority}
+    changes = {"priority": priority, "priority_from": "staff"}
+    detail = {"priority": priority}
     allowed = ("waiting", *LIVE)
-    change(conn, code, account["id"], "setPriority", allowed, changes, changes)
+    change(conn, code, account["id"], "setPriority", allowed, changes, detail)
 
 
 def drop(conn: Connection, account: dict, code: str, reason: str) -> None:
@@ -216,6 +217,9 @@ def undo(conn: Connection, account_id: int | None, code: str, actions: tuple[str
     ):
         raise WrongStatus
     write(conn, code, last["before"])
+    ticket = conn.execute("SELECT ai FROM tickets WHERE code = %s", [code]).fetchone()
+    if ticket["ai"]:
+        tickets.save_reading(conn, code, ticket["ai"])
     conn.execute(
         """
         INSERT INTO ticket_events (ticket_code, account_id, action, detail)

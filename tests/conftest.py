@@ -9,6 +9,7 @@ ADMIN_URL = os.environ.get(
 TEST_DB = f"issuelens_test_{os.getpid()}"
 TEST_URL = ADMIN_URL.rsplit("/", 1)[0] + f"/{TEST_DB}"
 os.environ["DATABASE_URL"] = TEST_URL
+os.environ.pop("ANTHROPIC_API_KEY", None)
 
 from fastapi.testclient import TestClient
 

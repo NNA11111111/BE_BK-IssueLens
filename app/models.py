@@ -7,6 +7,7 @@ from pydantic.alias_generators import to_camel
 Priority = Literal["urgent", "high", "normal", "low"]
 Status = Literal["waiting", "assigned", "doing", "paused", "done", "dropped"]
 Team = Literal["Điện", "Điện lạnh", "CNTT", "Nội thất"]
+Hazard = Literal["none", "fire", "exposed_wire", "water_near_electricity"]
 DropReason = Literal["Ảnh không liên quan", "Báo sai phòng", "Không thuộc CSVC"]
 PartName = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 UsedParts = Annotated[
@@ -51,8 +52,17 @@ class Ticket(ApiModel):
         )
 
 
+class AiReading(ApiModel):
+    summary: str
+    hazard: Hazard
+    priority: Priority
+    bring: list[str]
+
+
 class StaffTicket(Ticket):
     note: str
+    priority_from: Literal["default", "rule", "ai", "staff"]
+    ai: AiReading | None
     block: str
     floor: int
     room_kind: str
@@ -72,6 +82,19 @@ class Room(ApiModel):
     floor: int
     kind: str
     tickets: list[Ticket]
+
+
+class StaffRoom(ApiModel):
+    code: str
+    block: str
+    floor: int
+    kind: str
+    open_tickets: int
+    send_photos_to_ai: bool
+
+
+class RoomChange(ApiModel):
+    send_photos_to_ai: bool
 
 
 class SentTicket(ApiModel):

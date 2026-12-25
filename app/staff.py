@@ -5,8 +5,8 @@ from fastapi import UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import Json
 
-from . import auth, photos, work
-from .deps import Account, Conn, Technician, Token
+from . import auth, photos, rooms, work
+from .deps import Account, Conn, Dispatcher, Technician, Token
 from .models import (
     Accept,
     Assign,
@@ -18,8 +18,10 @@ from .models import (
     Priority,
     Reopen,
     Restore,
+    RoomChange,
     SetPriority,
     SignedIn,
+    StaffRoom,
     StaffTicket,
     Status,
     Team,
@@ -135,3 +137,16 @@ def close_ticket(
         conn, account, ticket["code"], photos.read(photo.file), used_parts, note.strip()
     )
     return StaffTicket.of(staff_ticket(conn, account, code))
+
+
+@router.get("/admin/rooms")
+def list_rooms(conn: Conn, _: Dispatcher) -> list[StaffRoom]:
+    return [StaffRoom(**row) for row in rooms.listing(conn)]
+
+
+@router.patch("/admin/rooms/{code}")
+def change_room(code: str, body: RoomChange, conn: Conn, _: Dispatcher) -> StaffRoom:
+    row = rooms.set_send_photos_to_ai(conn, code, body.send_photos_to_ai)
+    if row is None:
+        raise HTTPException(404, "Không tìm thấy phòng này.")
+    return StaffRoom(**row)

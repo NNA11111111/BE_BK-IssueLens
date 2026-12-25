@@ -66,3 +66,12 @@ def technician(account: Account) -> dict:
 
 
 Technician = Annotated[dict, Depends(technician)]
+
+
+def dispatcher(account: Account) -> dict:
+    if account["role"] != "dispatcher":
+        raise HTTPException(403, "Việc này dành cho cán bộ điều phối.")
+    return account
+
+
+Dispatcher = Annotated[dict, Depends(dispatcher)]

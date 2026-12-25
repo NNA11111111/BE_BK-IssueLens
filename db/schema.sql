@@ -2,7 +2,8 @@ CREATE TABLE rooms (
   code text PRIMARY KEY,
   block text NOT NULL,
   floor integer NOT NULL,
-  kind text NOT NULL
+  kind text NOT NULL,
+  send_photos_to_ai boolean NOT NULL DEFAULT true
 );
 
 CREATE TABLE accounts (
@@ -36,6 +37,8 @@ CREATE TABLE tickets (
   symptom text NOT NULL,
   name text NOT NULL,
   priority text NOT NULL CHECK (priority IN ('urgent', 'high', 'normal', 'low')),
+  priority_from text NOT NULL
+    CHECK (priority_from IN ('default', 'rule', 'ai', 'staff')),
   status text NOT NULL DEFAULT 'waiting'
     CHECK (status IN ('waiting', 'assigned', 'doing', 'paused', 'done', 'dropped')),
   team text,
@@ -43,6 +46,7 @@ CREATE TABLE tickets (
   note text NOT NULL DEFAULT '',
   photo text,
   after_photo text,
+  ai jsonb,
   pause_reason text,
   drop_reason text,
   close_note text NOT NULL DEFAULT '',
