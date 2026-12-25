@@ -12,7 +12,7 @@
 | Địa chỉ | `X-Device-Id` | Mã lỗi có thể gặp |
 | --- | --- | --- |
 | `GET /rooms/{mã phòng}` | Không bắt buộc | 404 |
-| `POST /tickets` | Bắt buộc | 404, 413, 415, 422, 429 |
+| `POST /tickets` | Bắt buộc | 404, 411, 413, 415, 422, 429 |
 | `POST /tickets/{mã phiếu}/confirm` | Bắt buộc | 404, 409, 422 |
 | `DELETE /tickets/{mã phiếu}/confirm` | Bắt buộc | 404, 409, 422 |
 | `GET /tickets/{mã phiếu}/status` | Không bắt buộc | 404 |
