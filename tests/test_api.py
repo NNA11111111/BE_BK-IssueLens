@@ -1,37 +1,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
-from uuid import uuid4
 
 import pytest
 from PIL import Image
 
 from app.catalog import DEVICES
-from app.reset import count_tickets, reset
+from app.reset import count_tickets
 from tests.conftest import TEST_URL
+from tests.helpers import device, photo_with_gps, send
 
 SYMPTOMS = [(device, label) for device, labels in DEVICES.items() for label in labels]
-
-
-def device():
-    return {"X-Device-Id": str(uuid4())}
-
-
-def send(client, headers, room="E201", kind="light", symptom="Nhấp nháy", photo=None, **extra):
-    return client.post(
-        "/tickets",
-        headers=headers,
-        data={"roomCode": room, "device": kind, "symptom": symptom} | extra,
-        files={"photo": photo} if photo else None,
-    )
-
-
-def photo_with_gps(size=(3000, 2000), orientation=1):
-    exif = Image.Exif()
-    exif[0x0112] = orientation
-    exif.get_ifd(0x8825).update({1: "N", 2: (16.0, 4.0, 30.0), 3: "E", 4: (108.0, 9.0, 0.0)})
-    out = BytesIO()
-    Image.new("RGB", size, "gray").save(out, "JPEG", exif=exif, comment=b"16.075, 108.15")
-    return out.getvalue()
 
 
 def test_catalog_has_six_devices_and_24_symptoms():
@@ -39,11 +17,10 @@ def test_catalog_has_six_devices_and_24_symptoms():
     assert len(SYMPTOMS) == 24
 
 
-def test_reset_rebuilds_database_with_six_rooms(client, db):
+def test_database_starts_with_six_rooms(client, db):
+    assert count_tickets(TEST_URL) == 0
     send(client, device())
     assert count_tickets(TEST_URL) == 1
-    reset(TEST_URL)
-    assert count_tickets(TEST_URL) == 0
     assert db.execute("SELECT count(*) FROM rooms").fetchone()[0] == 6
 
 
@@ -161,9 +138,14 @@ def test_stored_photo_has_no_location_and_is_small(client):
 def test_only_the_reporter_can_open_the_photo(client):
     ticket = send(client, device(), photo=("a.jpg", photo_with_gps())).json()["ticket"]
     path = f"/tickets/{ticket['code']}/photo"
-    assert client.get(path).status_code == 422
+    assert client.get(path).status_code == 404
     assert client.get(path, headers=device()).status_code == 404
     assert client.get(f"/tickets/{ticket['code']}/status").json()["hasPhoto"] is False
+
+
+def test_upload_without_a_length_is_refused_before_reading(client):
+    chunks = iter([b"x" * 1000])
+    assert client.post("/tickets", headers=device(), content=chunks).status_code == 411
 
 
 def test_only_small_images_are_accepted(client, db, tmp_path):

@@ -1,6 +1,7 @@
 import os
 from io import BytesIO
 from pathlib import Path
+from typing import BinaryIO
 from uuid import uuid4
 
 from PIL import Image, ImageOps
@@ -13,6 +14,17 @@ MAX_SIDE = 1280
 
 class BadPhoto(Exception):
     pass
+
+
+class TooBig(Exception):
+    pass
+
+
+def read(file: BinaryIO) -> bytes:
+    data = file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise TooBig
+    return clean(data)
 
 
 def clean(data: bytes) -> bytes:
