@@ -7,8 +7,27 @@ from pydantic import Json
 
 from . import auth, photos, work
 from .deps import Account, Conn, Technician, Token
-from .models import Change, LoginRequest, Priority, SignedIn, StaffTicket, Status
-from .models import Team, UsedParts, Who
+from .models import (
+    Accept,
+    Assign,
+    Change,
+    Drop,
+    GiveBack,
+    LoginRequest,
+    Pause,
+    Priority,
+    Reopen,
+    Restore,
+    SetPriority,
+    SignedIn,
+    StaffTicket,
+    Status,
+    Team,
+    TechnicianChange,
+    Undo,
+    UsedParts,
+    Who,
+)
 
 router = APIRouter()
 
@@ -72,20 +91,32 @@ def read_ticket(code: str, conn: Conn, account: Account) -> StaffTicket:
 
 @router.patch("/admin/tickets/{code}")
 def change_ticket(
-    code: str, body: Change, conn: Conn, account: Technician
+    code: str, body: Change, conn: Conn, account: Account
 ) -> StaffTicket:
+    needed = "technician" if isinstance(body, TechnicianChange) else "dispatcher"
+    if account["role"] != needed:
+        raise HTTPException(403, "Tài khoản này không có quyền làm việc đó.")
     code = staff_ticket(conn, account, code)["code"]
-    match body.action:
-        case "accept":
+    match body:
+        case Accept():
             work.accept(conn, account, code)
-        case "pause":
-            if not body.reason:
-                raise HTTPException(422, "Hãy chọn lý do tạm dừng.")
-            work.pause(conn, account, code, body.reason)
-        case "giveBack":
+        case Pause(reason=reason):
+            work.pause(conn, account, code, reason)
+        case GiveBack():
             work.give_back(conn, account, code)
-            return StaffTicket.of(work.find(conn, account | {"team": None}, code))
-    return StaffTicket.of(staff_ticket(conn, account, code))
+        case Assign(team=team):
+            work.assign(conn, account, code, team)
+        case SetPriority(priority=priority):
+            work.set_priority(conn, account, code, priority)
+        case Drop(reason=reason):
+            work.drop(conn, account, code, reason)
+        case Restore():
+            work.restore(conn, account, code)
+        case Reopen():
+            work.reopen(conn, account["id"], code)
+        case Undo():
+            work.undo(conn, account["id"], code, work.DISPATCHER_ACTIONS)
+    return StaffTicket.of(work.find(conn, account | {"team": None}, code))
 
 
 @router.post("/admin/tickets/{code}/close")

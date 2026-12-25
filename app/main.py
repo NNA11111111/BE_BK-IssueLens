@@ -89,6 +89,8 @@ def get_open_ticket(conn: Connection, code: str, me: str) -> dict:
     ticket = get_ticket(conn, code, me)
     if ticket["status"] == "done":
         raise HTTPException(409, "Phiếu này đã sửa xong.")
+    if ticket["status"] == "dropped":
+        raise HTTPException(409, "Phiếu này đã bị bỏ.")
     return ticket
 
 

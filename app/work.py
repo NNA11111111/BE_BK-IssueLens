@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from . import photos, tickets
 
 LIVE = ("assigned", "doing", "paused")
+DISPATCHER_ACTIONS = ("assign", "setPriority", "drop", "restore", "reopen")
 
 
 class WrongStatus(Exception):
@@ -31,8 +32,15 @@ def listing(
           AND (%(statuses)s::text[] IS NULL OR t.status = ANY(%(statuses)s))
           AND (%(team)s::text IS NULL OR t.team = %(team)s)
           AND (%(priority)s::text IS NULL OR t.priority = %(priority)s)
-          AND (t.status <> 'done' OR t.closed_at > now() - interval '30 days')
-        ORDER BY CASE WHEN t.status = 'done' THEN t.closed_at END DESC NULLS FIRST,
+          AND CASE t.status
+            WHEN 'done' THEN t.closed_at > now() - interval '30 days'
+            WHEN 'dropped' THEN t.dropped_at > now() - interval '30 days'
+            ELSE true
+          END
+        ORDER BY CASE t.status
+            WHEN 'done' THEN t.closed_at
+            WHEN 'dropped' THEN t.dropped_at
+          END DESC NULLS FIRST,
           t.reopened DESC,
           array_position(ARRAY['urgent', 'high', 'normal', 'low'], t.priority),
           t.reported_at
@@ -159,6 +167,33 @@ def close(
 
     detail = {"usedParts": used_parts, "note": note}
     change(conn, code, account["id"], "close", ("doing",), changes, detail)
+
+
+def assign(conn: Connection, account: dict, code: str, team: str) -> None:
+    def changes(ticket: dict) -> dict:
+        if ticket["team"] == team:
+            raise WrongStatus
+        return UNASSIGNED | {"status": "assigned", "team": team, "assigned_at": NOW}
+
+    allowed = ("waiting", *LIVE)
+    change(conn, code, account["id"], "assign", allowed, changes, {"team": team})
+
+
+def set_priority(conn: Connection, account: dict, code: str, priority: str) -> None:
+    changes = {"priority": priority}
+    allowed = ("waiting", *LIVE)
+    change(conn, code, account["id"], "setPriority", allowed, changes, changes)
+
+
+def drop(conn: Connection, account: dict, code: str, reason: str) -> None:
+    changes = {"status": "dropped", "drop_reason": reason, "dropped_at": NOW}
+    detail = {"reason": reason}
+    change(conn, code, account["id"], "drop", ("waiting",), changes, detail)
+
+
+def restore(conn: Connection, account: dict, code: str) -> None:
+    changes = {"status": "waiting", "drop_reason": None, "dropped_at": None}
+    change(conn, code, account["id"], "restore", ("dropped",), changes)
 
 
 def reopen(conn: Connection, account_id: int | None, code: str) -> None:

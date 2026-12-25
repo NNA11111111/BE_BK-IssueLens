@@ -42,6 +42,7 @@ Các địa chỉ `/auth` và `/admin` nằm ở mục [Phần của nhân viên
   "hasAfterPhoto": false,
   "reopened": false,
   "pauseReason": null,
+  "dropReason": null,
   "closeNote": "",
   "usedParts": {},
   "reportedAt": "2026-12-25T08:09:47.533098Z",
@@ -52,7 +53,7 @@ Các địa chỉ `/auth` và `/admin` nằm ở mục [Phần của nhân viên
 ```
 
 - `priority`: `urgent`, `high`, `normal`, `low`. Triệu chứng nguy hiểm tự thành `urgent`, còn lại là `normal`.
-- `status`: `waiting`, `assigned`, `doing`, `paused`, `done`.
+- `status`: `waiting`, `assigned`, `doing`, `paused`, `done`, `dropped`. Phiếu `dropped` có lý do trong `dropReason`.
 - `confirmCount` tính cả người báo đầu tiên.
 - `mine` và `confirmedByMe` tính theo `X-Device-Id`. Không gửi header thì cả hai là `false`.
 - `hasPhoto` và `hasAfterPhoto` chỉ là `true` với máy đã gửi phiếu.
@@ -154,20 +155,28 @@ Mỗi máy gửi được tối đa 5 phiếu mới trong một giờ, phiếu t
 | --- | --- |
 | `GET /admin/tickets` | Kỹ thuật viên chỉ thấy phiếu của tổ mình, cán bộ thấy tất cả |
 | `GET /admin/tickets/{mã phiếu}` | Như trên |
-| `PATCH /admin/tickets/{mã phiếu}` | Kỹ thuật viên |
+| `PATCH /admin/tickets/{mã phiếu}` | Tùy `action`, xem bảng dưới |
 | `POST /admin/tickets/{mã phiếu}/close` | Kỹ thuật viên |
 
-`GET /admin/tickets` lọc bằng `status` (lặp lại được), `team`, `priority`. Phiếu mở lại đứng đầu, rồi tới mức ưu tiên, rồi tới phiếu báo trước. Phiếu đã xong chỉ có trong 30 ngày gần nhất.
+`GET /admin/tickets` lọc bằng `status` (lặp lại được), `team`, `priority`. Phiếu mở lại đứng đầu, rồi tới mức ưu tiên, rồi tới phiếu báo trước. Phiếu đã xong và đã bỏ chỉ có trong 30 ngày gần nhất.
 
 Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`; `hasPhoto` và `hasAfterPhoto` cho biết có ảnh hay không.
 
 `PATCH /admin/tickets/E201-0147` nhận `{"action": "..."}`:
 
-| `action` | Được khi phiếu đang | Kết quả |
-| --- | --- | --- |
-| `accept` | `assigned`, `paused` | `doing` |
-| `pause`, kèm `reason` | `doing` | `paused` |
-| `giveBack` | `assigned`, `doing`, `paused` | `waiting`, không còn tổ nào giữ |
+| Người làm | `action` | Được khi phiếu đang | Kết quả |
+| --- | --- | --- | --- |
+| Kỹ thuật viên | `accept` | `assigned`, `paused` | `doing` |
+| Kỹ thuật viên | `pause`, kèm `reason` | `doing` | `paused` |
+| Kỹ thuật viên | `giveBack` | `assigned`, `doing`, `paused` | `waiting`, không còn tổ nào giữ |
+| Cán bộ | `assign`, kèm `team` | Chưa xong và không ở tổ đó | `assigned`, tổ mới nhận từ đầu |
+| Cán bộ | `setPriority`, kèm `priority` | Chưa xong | Đổi mức ưu tiên |
+| Cán bộ | `drop`, kèm `reason` | `waiting` | `dropped` |
+| Cán bộ | `restore` | `dropped` | `waiting` |
+| Cán bộ | `reopen` | `done` | `waiting`, đứng đầu hàng đợi |
+| Cán bộ | `undo` | Thao tác gần nhất là của chính mình | Trở lại như trước thao tác đó |
+
+`team`: `Điện`, `Điện lạnh`, `CNTT`, `Nội thất`. Lý do bỏ phiếu: `Ảnh không liên quan`, `Báo sai phòng`, `Không thuộc CSVC`.
 
 `POST /admin/tickets/E201-0147/close` chỉ được khi phiếu đang `doing`. Gửi dạng `multipart/form-data`:
 

@@ -37,24 +37,26 @@ CREATE TABLE tickets (
   name text NOT NULL,
   priority text NOT NULL CHECK (priority IN ('urgent', 'high', 'normal', 'low')),
   status text NOT NULL DEFAULT 'waiting'
-    CHECK (status IN ('waiting', 'assigned', 'doing', 'paused', 'done')),
+    CHECK (status IN ('waiting', 'assigned', 'doing', 'paused', 'done', 'dropped')),
   team text,
   reporter text NOT NULL,
   note text NOT NULL DEFAULT '',
   photo text,
   after_photo text,
   pause_reason text,
+  drop_reason text,
   close_note text NOT NULL DEFAULT '',
   used_parts jsonb NOT NULL DEFAULT '{}',
   reopened boolean NOT NULL DEFAULT false,
   reported_at timestamptz NOT NULL DEFAULT now(),
   assigned_at timestamptz,
   started_at timestamptz,
-  closed_at timestamptz
+  closed_at timestamptz,
+  dropped_at timestamptz
 );
 
 CREATE UNIQUE INDEX one_open_ticket ON tickets (room_code, device, symptom)
-  WHERE status <> 'done';
+  WHERE status NOT IN ('done', 'dropped');
 CREATE INDEX tickets_by_reporter ON tickets (reporter, reported_at);
 
 CREATE TABLE confirmations (

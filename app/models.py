@@ -5,8 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 Priority = Literal["urgent", "high", "normal", "low"]
-Status = Literal["waiting", "assigned", "doing", "paused", "done"]
+Status = Literal["waiting", "assigned", "doing", "paused", "done", "dropped"]
 Team = Literal["Điện", "Điện lạnh", "CNTT", "Nội thất"]
+DropReason = Literal["Ảnh không liên quan", "Báo sai phòng", "Không thuộc CSVC"]
 PartName = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 UsedParts = Annotated[
     dict[PartName, Annotated[int, Field(ge=0, le=99)]], Field(max_length=10)
@@ -33,6 +34,7 @@ class Ticket(ApiModel):
     has_after_photo: bool
     reopened: bool
     pause_reason: str | None
+    drop_reason: str | None
     close_note: str
     used_parts: dict[str, int]
     reported_at: datetime
@@ -94,8 +96,50 @@ class SignedIn(ApiModel):
     account: Who
 
 
-class Change(ApiModel):
-    action: Literal["accept", "pause", "giveBack"]
+class Accept(ApiModel):
+    action: Literal["accept"]
+
+
+class Pause(ApiModel):
+    action: Literal["pause"]
     reason: Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=120)
-    ] = ""
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+    ]
+
+
+class GiveBack(ApiModel):
+    action: Literal["giveBack"]
+
+
+class Assign(ApiModel):
+    action: Literal["assign"]
+    team: Team
+
+
+class SetPriority(ApiModel):
+    action: Literal["setPriority"]
+    priority: Priority
+
+
+class Drop(ApiModel):
+    action: Literal["drop"]
+    reason: DropReason
+
+
+class Restore(ApiModel):
+    action: Literal["restore"]
+
+
+class Reopen(ApiModel):
+    action: Literal["reopen"]
+
+
+class Undo(ApiModel):
+    action: Literal["undo"]
+
+
+TechnicianChange = Accept | Pause | GiveBack
+Change = Annotated[
+    TechnicianChange | Assign | SetPriority | Drop | Restore | Reopen | Undo,
+    Field(discriminator="action"),
+]
