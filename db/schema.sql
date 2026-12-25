@@ -11,8 +11,21 @@ CREATE TABLE accounts (
   password_hash text NOT NULL,
   name text NOT NULL,
   role text NOT NULL CHECK (role IN ('technician', 'dispatcher')),
-  team text
+  team text CHECK (team IN ('Điện', 'Điện lạnh', 'CNTT', 'Nội thất')),
+  CHECK ((role = 'technician') = (team IS NOT NULL))
 );
+
+CREATE TABLE sessions (
+  token_hash text PRIMARY KEY,
+  account_id bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+
+CREATE TABLE login_failures (
+  email text NOT NULL,
+  failed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX login_failures_by_email ON login_failures (email, failed_at);
 
 CREATE SEQUENCE ticket_number;
 
@@ -57,5 +70,7 @@ CREATE TABLE ticket_events (
   account_id bigint REFERENCES accounts,
   action text NOT NULL,
   detail jsonb NOT NULL DEFAULT '{}',
+  before jsonb NOT NULL DEFAULT '{}',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX events_by_ticket ON ticket_events (ticket_code, id);

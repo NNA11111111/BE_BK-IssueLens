@@ -8,13 +8,13 @@ from .catalog import Symptom
 MAX_PER_HOUR = 5
 
 SELECT_TICKET = """
-SELECT t.*,
+SELECT t.*, r.block, r.floor, r.kind AS room_kind,
   (SELECT count(*) FROM confirmations c WHERE c.ticket_code = t.code) AS confirm_count,
   EXISTS (
     SELECT FROM confirmations c WHERE c.ticket_code = t.code AND c.reporter = %(me)s
   ) AS confirmed_by_me,
   t.reporter = %(me)s AS mine
-FROM tickets t
+FROM tickets t JOIN rooms r ON r.code = t.room_code
 """
 
 

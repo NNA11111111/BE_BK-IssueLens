@@ -1,19 +1,16 @@
-import hashlib
-import os
 from contextlib import asynccontextmanager
 from typing import Annotated
-from uuid import UUID
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response
-from fastapi import UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from psycopg import Connection
+from psycopg.errors import UniqueViolation
 
-from . import photos, tickets
+from . import photos, staff, tickets, work
 from .catalog import DEVICES
 from .db import pool
+from .deps import AnyAccount, AnyDevice, Conn, KnownDevice
 from .models import Room, SentTicket, Ticket
 
 MAX_REQUEST_BYTES = photos.MAX_BYTES + 100_000
@@ -37,39 +34,34 @@ async def limit_request_size(request: Request, call_next):
     return await call_next(request)
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[os.environ.get("WEB_ORIGIN", "http://localhost:3000")],
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["X-Device-Id"],
-)
-
-
 @app.exception_handler(RequestValidationError)
 async def bad_request(_: Request, __: RequestValidationError):
     return JSONResponse({"detail": "Dữ liệu gửi lên thiếu hoặc chưa đúng."}, 422)
 
 
-def connection():
-    with pool.connection() as conn:
-        yield conn
+@app.exception_handler(photos.TooBig)
+async def photo_too_big(_: Request, __: photos.TooBig):
+    return JSONResponse({"detail": PHOTO_TOO_BIG}, 413)
 
 
-def hash_device(device_id: UUID) -> str:
-    return hashlib.sha256(device_id.bytes).hexdigest()
+@app.exception_handler(photos.BadPhoto)
+async def bad_photo(_: Request, __: photos.BadPhoto):
+    return JSONResponse({"detail": "Chỉ nhận ảnh JPEG, PNG hoặc WebP."}, 415)
 
 
-def known_device(x_device_id: Annotated[UUID, Header()]) -> str:
-    return hash_device(x_device_id)
+@app.exception_handler(work.WrongStatus)
+async def wrong_status(_: Request, __: work.WrongStatus):
+    return JSONResponse(
+        {"detail": "Phiếu vừa đổi trạng thái. Hãy tải lại rồi thử lại."}, 409
+    )
 
 
-def any_device(x_device_id: Annotated[UUID | None, Header()] = None) -> str:
-    return hash_device(x_device_id) if x_device_id else ""
+@app.exception_handler(UniqueViolation)
+async def already_open(_: Request, __: UniqueViolation):
+    return JSONResponse({"detail": "Lỗi này đang có một phiếu khác chưa xong."}, 409)
 
 
-Conn = Annotated[Connection, Depends(connection, scope="function")]
-KnownDevice = Annotated[str, Depends(known_device)]
-AnyDevice = Annotated[str, Depends(any_device)]
+app.include_router(staff.router)
 
 
 def get_room(conn: Connection, code: str) -> dict:
@@ -83,6 +75,13 @@ def get_ticket(conn: Connection, code: str, me: str) -> dict:
     ticket = tickets.find(conn, code, me)
     if ticket is None:
         raise HTTPException(404, "Không tìm thấy phiếu này.")
+    return ticket
+
+
+def get_my_ticket(conn: Connection, code: str, me: str) -> dict:
+    ticket = get_ticket(conn, code, me)
+    if not ticket["mine"]:
+        raise HTTPException(403, "Chỉ máy đã gửi phiếu mới mở lại được.")
     return ticket
 
 
@@ -115,15 +114,7 @@ def send_ticket(
     known = DEVICES.get(device, {}).get(symptom)
     if known is None:
         raise HTTPException(422, "Thiết bị hoặc triệu chứng không có trong danh sách.")
-    image = None
-    if photo:
-        data = photo.file.read(photos.MAX_BYTES + 1)
-        if len(data) > photos.MAX_BYTES:
-            raise HTTPException(413, PHOTO_TOO_BIG)
-        try:
-            image = photos.clean(data)
-        except photos.BadPhoto:
-            raise HTTPException(415, "Chỉ nhận ảnh JPEG, PNG hoặc WebP.")
+    image = photos.read(photo.file) if photo else None
     try:
         row, created = tickets.create(
             conn, me, room["code"], device, symptom, known, note.strip(), image
@@ -158,9 +149,43 @@ def read_status(code: str, conn: Conn, me: AnyDevice) -> Ticket:
     return Ticket.of(get_ticket(conn, code, me))
 
 
-@app.get("/tickets/{code}/photo", response_class=FileResponse)
-def read_photo(code: str, conn: Conn, me: KnownDevice) -> FileResponse:
+@app.post("/tickets/{code}/reopen")
+def reopen(code: str, conn: Conn, me: KnownDevice) -> Ticket:
+    ticket = get_my_ticket(conn, code, me)
+    work.reopen(conn, None, ticket["code"])
+    return Ticket.of(get_ticket(conn, code, me))
+
+
+@app.delete("/tickets/{code}/reopen")
+def undo_reopen(code: str, conn: Conn, me: KnownDevice) -> Ticket:
+    ticket = get_my_ticket(conn, code, me)
+    work.undo(conn, None, ticket["code"], ("reopen",))
+    return Ticket.of(get_ticket(conn, code, me))
+
+
+def send_photo(
+    conn: Connection, code: str, me: str, account: dict | None, column: str
+) -> FileResponse:
     ticket = get_ticket(conn, code, me)
-    if not ticket["mine"] or ticket["photo"] is None:
+    allowed = ticket["mine"] or (account and work.find(conn, account, code))
+    if not allowed or ticket[column] is None:
         raise HTTPException(404, "Không tìm thấy ảnh.")
-    return FileResponse(photos.PHOTO_DIR / ticket["photo"], media_type="image/jpeg")
+    return FileResponse(
+        photos.PHOTO_DIR / ticket[column],
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/tickets/{code}/photo", response_class=FileResponse)
+def read_photo(
+    code: str, conn: Conn, me: AnyDevice, account: AnyAccount
+) -> FileResponse:
+    return send_photo(conn, code, me, account, "photo")
+
+
+@app.get("/tickets/{code}/after-photo", response_class=FileResponse)
+def read_after_photo(
+    code: str, conn: Conn, me: AnyDevice, account: AnyAccount
+) -> FileResponse:
+    return send_photo(conn, code, me, account, "after_photo")

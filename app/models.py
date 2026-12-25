@@ -1,8 +1,16 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
+
+Priority = Literal["urgent", "high", "normal", "low"]
+Status = Literal["waiting", "assigned", "doing", "paused", "done"]
+Team = Literal["Điện", "Điện lạnh", "CNTT", "Nội thất"]
+PartName = Annotated[str, StringConstraints(min_length=1, max_length=40)]
+UsedParts = Annotated[
+    dict[PartName, Annotated[int, Field(ge=0, le=99)]], Field(max_length=10)
+]
 
 
 class ApiModel(BaseModel):
@@ -15,13 +23,14 @@ class Ticket(ApiModel):
     device: str
     symptom: str
     name: str
-    priority: Literal["urgent", "high", "normal", "low"]
-    status: Literal["waiting", "assigned", "doing", "paused", "done"]
+    priority: Priority
+    status: Status
     team: str | None
     confirm_count: int
     confirmed_by_me: bool
     mine: bool
     has_photo: bool
+    has_after_photo: bool
     reopened: bool
     pause_reason: str | None
     close_note: str
@@ -33,7 +42,26 @@ class Ticket(ApiModel):
 
     @classmethod
     def of(cls, row: dict) -> "Ticket":
-        return cls(**row, has_photo=row["mine"] and row["photo"] is not None)
+        return cls(
+            **row,
+            has_photo=row["mine"] and row["photo"] is not None,
+            has_after_photo=row["mine"] and row["after_photo"] is not None,
+        )
+
+
+class StaffTicket(Ticket):
+    note: str
+    block: str
+    floor: int
+    room_kind: str
+
+    @classmethod
+    def of(cls, row: dict) -> "StaffTicket":
+        return cls(
+            **row,
+            has_photo=row["photo"] is not None,
+            has_after_photo=row["after_photo"] is not None,
+        )
 
 
 class Room(ApiModel):
@@ -47,3 +75,27 @@ class Room(ApiModel):
 class SentTicket(ApiModel):
     duplicate: bool
     ticket: Ticket
+
+
+class LoginRequest(ApiModel):
+    email: Annotated[str, StringConstraints(max_length=200)]
+    password: Annotated[str, StringConstraints(max_length=200)]
+
+
+class Who(ApiModel):
+    email: str
+    name: str
+    role: Literal["technician", "dispatcher"]
+    team: Team | None
+
+
+class SignedIn(ApiModel):
+    token: str
+    account: Who
+
+
+class Change(ApiModel):
+    action: Literal["accept", "pause", "giveBack"]
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=120)
+    ] = ""

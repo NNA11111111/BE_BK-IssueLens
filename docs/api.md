@@ -16,7 +16,12 @@
 | `POST /tickets/{mã phiếu}/confirm` | Bắt buộc | 404, 409, 422 |
 | `DELETE /tickets/{mã phiếu}/confirm` | Bắt buộc | 404, 409, 422 |
 | `GET /tickets/{mã phiếu}/status` | Không bắt buộc | 404 |
-| `GET /tickets/{mã phiếu}/photo` | Bắt buộc | 404, 422 |
+| `POST /tickets/{mã phiếu}/reopen` | Bắt buộc | 403, 404, 409, 422 |
+| `DELETE /tickets/{mã phiếu}/reopen` | Bắt buộc | 403, 404, 409, 422 |
+| `GET /tickets/{mã phiếu}/photo` | Bắt buộc, trừ khi đã đăng nhập | 404, 422 |
+| `GET /tickets/{mã phiếu}/after-photo` | Bắt buộc, trừ khi đã đăng nhập | 404, 422 |
+
+Các địa chỉ `/auth` và `/admin` nằm ở mục [Phần của nhân viên](#phần-của-nhân-viên).
 
 ## Phiếu
 
@@ -34,6 +39,7 @@
   "confirmedByMe": true,
   "mine": true,
   "hasPhoto": true,
+  "hasAfterPhoto": false,
   "reopened": false,
   "pauseReason": null,
   "closeNote": "",
@@ -49,7 +55,8 @@
 - `status`: `waiting`, `assigned`, `doing`, `paused`, `done`.
 - `confirmCount` tính cả người báo đầu tiên.
 - `mine` và `confirmedByMe` tính theo `X-Device-Id`. Không gửi header thì cả hai là `false`.
-- `hasPhoto` chỉ là `true` với máy đã gửi phiếu.
+- `hasPhoto` và `hasAfterPhoto` chỉ là `true` với máy đã gửi phiếu.
+- `reopened` là `true` khi người báo cho biết sửa rồi vẫn còn lỗi, đến khi phiếu được đóng lại.
 - Phiếu không trả về ghi chú và thông tin của người báo.
 
 ## Xem phòng
@@ -113,6 +120,61 @@ Mỗi máy gửi được tối đa 5 phiếu mới trong một giờ, phiếu t
 
 `GET /tickets/E201-0147/status` trả về phiếu.
 
+## Báo vẫn còn lỗi
+
+`POST /tickets/E201-0147/reopen` đưa phiếu đã đóng về đầu hàng đợi. Chỉ máy đã gửi phiếu gọi được, máy khác nhận `403`. Nếu lỗi đó đã được báo lại bằng một phiếu khác thì nhận `409`.
+
+`DELETE /tickets/E201-0147/reopen` hoàn tác, chỉ được khi chưa ai xử lý phiếu.
+
 ## Xem ảnh
 
-`GET /tickets/E201-0147/photo` trả về ảnh JPEG, chỉ cho máy đã gửi phiếu. Máy khác nhận `404`.
+`GET /tickets/E201-0147/photo` là ảnh lúc báo, `GET /tickets/E201-0147/after-photo` là ảnh sau khi sửa. Xem được: máy đã gửi phiếu, tổ đang giữ phiếu và cán bộ điều phối. Người khác nhận `404`.
+
+## Phần của nhân viên
+
+`POST /auth/login`:
+
+```json
+{ "email": "dien@truong.vn", "password": "..." }
+```
+
+```json
+{
+  "token": "...",
+  "account": { "email": "dien@truong.vn", "name": "Tổ Điện", "role": "technician", "team": "Điện" }
+}
+```
+
+- App gửi `Authorization: Bearer <token>` ở mỗi lần gọi. Web không cần giữ `token`: máy chủ đặt cookie `session` mà JavaScript không đọc được.
+- Phiên kéo dài 30 ngày. `POST /auth/logout` xóa phiên, `GET /auth/me` trả về `account`.
+- Sai mật khẩu 10 lần trong 15 phút thì tài khoản đó tạm bị chặn, nhận `429`.
+- Chưa đăng nhập hoặc hết phiên nhận `401`. Đăng nhập rồi nhưng không đúng vai trò nhận `403`.
+
+| Địa chỉ | Ai gọi được |
+| --- | --- |
+| `GET /admin/tickets` | Kỹ thuật viên chỉ thấy phiếu của tổ mình, cán bộ thấy tất cả |
+| `GET /admin/tickets/{mã phiếu}` | Như trên |
+| `PATCH /admin/tickets/{mã phiếu}` | Kỹ thuật viên |
+| `POST /admin/tickets/{mã phiếu}/close` | Kỹ thuật viên |
+
+`GET /admin/tickets` lọc bằng `status` (lặp lại được), `team`, `priority`. Phiếu mở lại đứng đầu, rồi tới mức ưu tiên, rồi tới phiếu báo trước. Phiếu đã xong chỉ có trong 30 ngày gần nhất.
+
+Phiếu ở đây có thêm `note`, `block`, `floor`, `roomKind`; `hasPhoto` và `hasAfterPhoto` cho biết có ảnh hay không.
+
+`PATCH /admin/tickets/E201-0147` nhận `{"action": "..."}`:
+
+| `action` | Được khi phiếu đang | Kết quả |
+| --- | --- | --- |
+| `accept` | `assigned`, `paused` | `doing` |
+| `pause`, kèm `reason` | `doing` | `paused` |
+| `giveBack` | `assigned`, `doing`, `paused` | `waiting`, không còn tổ nào giữ |
+
+`POST /admin/tickets/E201-0147/close` chỉ được khi phiếu đang `doing`. Gửi dạng `multipart/form-data`:
+
+| Trường | Bắt buộc | Nội dung |
+| --- | --- | --- |
+| `photo` | Có | Ảnh sau khi sửa |
+| `usedParts` | Không | JSON, ví dụ `{"Bóng tuýp 1,2 m": 2}` |
+| `note` | Không | Tối đa 200 ký tự |
+
+Làm sai thứ tự thì nhận `409`. Mỗi thao tác được ghi vào bảng `ticket_events` kèm người làm và thời điểm.
